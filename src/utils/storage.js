@@ -17,8 +17,8 @@ export const writeStorage = (key, value) => {
 };
 
 export const STORAGE_KEYS = {
-  cart: "shopease-cart",
-  wishlist: "shopease-wishlist",
-  orders: "shopease-orders",
-  recent: "shopease-recent",
+  cart: "nexcart-cart",
+  wishlist: "nexcart-wishlist",
+  orders: "nexcart-orders",
+  recent: "nexcart-recent",
 };

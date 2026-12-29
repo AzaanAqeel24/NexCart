@@ -207,7 +207,7 @@ function Header({ cartCount }) {
     <>
       {announcementVisible && (
         <div className="announcement">
-          <span>Discover great finds at ShopEase</span>
+          <span>Discover great finds at NexCart</span>
 
           <button
             className="announcement-close"
@@ -221,9 +221,9 @@ function Header({ cartCount }) {
 
       <header className="site-header">
         <div className="header-inner">
-          <Link to="/" className="brand" aria-label="ShopEase home">
-            <span className="brand-mark">S</span>
-            <span>ShopEase</span>
+          <Link to="/" className="brand" aria-label="NexCart home">
+            <span className="brand-mark">N</span>
+            <span>NexCart</span>
           </Link>
 
           <button
@@ -313,7 +313,7 @@ function HomePage({ addToCart, wishlist, toggleWishlist }) {
     <>
       <section className="hero-section">
         <div className="hero-copy">
-          <span className="eyebrow">WELCOME TO SHOPEASE</span>
+          <span className="eyebrow">WELCOME TO NEXCART</span>
 
           <h1>Find your next favourite thing.</h1>
 
@@ -563,7 +563,7 @@ function ProductsPage({ addToCart, wishlist, toggleWishlist }) {
   return (
     <section className="catalog-page">
       <div className="page-heading">
-        <span className="eyebrow">THE SHOPEASE COLLECTION</span>
+        <span className="eyebrow">THE NEXCART COLLECTION</span>
         <h1>Explore all products</h1>
         <p>Search, filter, and discover something you'll love.</p>
       </div>
@@ -1371,7 +1371,7 @@ function CheckoutPage({ cart, clearCart }) {
     }
 
     const orderData = {
-      id: `SE-${Date.now().toString().slice(-8)}`,
+      id: `NX-${Date.now().toString().slice(-8)}`,
       createdAt: new Date().toISOString(),
       customer: form,
       payment,
@@ -1605,8 +1605,8 @@ function Footer() {
       <div className="footer-main">
         <div className="footer-brand">
           <Link to="/" className="brand footer-logo">
-            <span className="brand-mark">S</span>
-            <span>ShopEase</span>
+            <span className="brand-mark">N</span>
+            <span>NexCart</span>
           </Link>
 
           <p>
@@ -1632,7 +1632,7 @@ function Footer() {
 
       <div className="footer-bottom">
         <span>
-          © {new Date().getFullYear()} ShopEase. Student project demo.
+          © {new Date().getFullYear()} NexCart. Student project demo.
         </span>
 
         <span>
