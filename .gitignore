@@ -24,3 +24,10 @@ dist-ssr
 *.sw?
 .env
 .env.local
+# Backend local data and dependencies
+.venv/
+__pycache__/
+.pytest_cache/
+backend/data/
+*.db
+pytest-cache-files-*/

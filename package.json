@@ -7,7 +7,11 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "oxlint",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "dev:full": "node scripts/nexcart.mjs full",
+    "backend": "node scripts/nexcart.mjs backend",
+    "create:admin": "node scripts/nexcart.mjs admin",
+    "test:api": "node scripts/nexcart.mjs test"
   },
   "dependencies": {
     "react": "^19.3.1",
