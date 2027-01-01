@@ -94,10 +94,15 @@ Run `npm.cmd run test:api` for isolated automated API checks and `npm.cmd run bu
 
 ### Database and hosting
 
-SQLite works without a separate database installation. SQLAlchemy also supports PostgreSQL using `NEXCART_DATABASE_URL=postgresql+psycopg://...` (provide your own private connection string). PostgreSQL has not been provisioned or integration-tested here. For deployment, serve the frontend and API through the same HTTPS origin, set `NEXCART_APP_ORIGIN` to that origin and `NEXCART_SECURE_COOKIE=1`, provision a managed database and use a proper migrations, secrets, backups and rate-limiting setup. Vercel's existing frontend-only deployment is unchanged. Do not treat the demo as a production commerce system or enter actual customer/payment information. A real payment gateway, email/password recovery, stronger production operations, and an external security/accessibility review are outstanding.
+SQLite works without a separate database installation. SQLAlchemy also supports PostgreSQL using `NEXCART_DATABASE_URL=postgresql+psycopg://...` (provide your own private connection string). PostgreSQL has not been provisioned or integration-tested here. For deployment, serve the frontend and API through the same HTTPS origin, set `NEXCART_APP_ORIGIN` to that origin and `NEXCART_SECURE_COOKIE=1`, provision a managed database and use a proper migrations, secrets, backups and rate-limiting setup. The same-origin Vercel API adapter is configured for a managed PostgreSQL database. Until a database is connected, the deployed app remains a guest-only demo; the API returns 503 instead of writing to ephemeral storage. Do not treat the demo as a production commerce system or enter actual customer/payment information. A real payment gateway, email/password recovery, stronger production operations, and an external security/accessibility review are outstanding.
 
 
 The 194 original DummyJSON WEBP thumbnails are cached under public/catalogue (about 1.7 MB total). The manifest maps exact source URLs to local images so the storefront continues showing actual product photos even during CDN hiccups.
 
 ### Usability check (five volunteers)
 Give each person the same task without coaching: find a smartphone under a chosen PKR budget, compare two or three items, add one to the cart and complete demo checkout. Record whether they finish, time taken, any wrong turns, and their one biggest frustration. Use an isolated demo environment or disposable test accounts, not real customer orders. The design has been technically tested; this five-person exercise is a suggested next validation step.
+
+
+### Vercel deployment
+
+The Vite app and a Python ASGI function share one Vercel project. Set the framework to Vite; configure a persistent, pooled PostgreSQL URL as a secret server-only `NEXCART_DATABASE_URL` (or a Marketplace-provided `POSTGRES_URL` / `DATABASE_URL`), and set `NEXCART_APP_ORIGIN` to the live storefront URL. Vercel enforces secure session cookies automatically. The first API request creates and seeds the demo catalogue. Verify `/api/health` returns `database: postgresql`; a missing database returns HTTP 503. Do not upload the local SQLite database, local user records or credentials. Create a separate administrator on the hosted database using the CLI with a securely supplied database URL.

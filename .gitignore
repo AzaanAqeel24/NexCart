@@ -31,3 +31,8 @@ __pycache__/
 backend/data/
 *.db
 pytest-cache-files-*/
+
+# Hosted credentials and project linkage
+.vercel/
+.env.*
+!.env.example

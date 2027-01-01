@@ -15,15 +15,26 @@ from pydantic import BaseModel, Field
 from sqlalchemy import (Boolean, Column, Float, Integer, JSON, MetaData, String,
                         Table, create_engine, func, select, update, delete, insert)
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.pool import StaticPool
+from sqlalchemy.pool import StaticPool, NullPool
+from sqlalchemy import text
+from starlette.concurrency import run_in_threadpool
 
 ROOT = Path(__file__).resolve().parent.parent
 DB_DIR = ROOT / "backend" / "data"
-DB_DIR.mkdir(exist_ok=True)
-DATABASE_URL = os.getenv("NEXCART_DATABASE_URL", f"sqlite:///{(DB_DIR / 'nexcart.db').as_posix()}")
-if DATABASE_URL.startswith("postgresql://"):
-    DATABASE_URL = DATABASE_URL.replace("postgresql://", "postgresql+psycopg://", 1)
+ON_VERCEL = os.getenv("VERCEL") == "1"
+DATABASE_URL = os.getenv("NEXCART_DATABASE_URL") or (os.getenv("POSTGRES_URL") or os.getenv("DATABASE_URL") if ON_VERCEL else None)
+if ON_VERCEL and not (DATABASE_URL or "").startswith(("postgres://", "postgresql://", "postgresql+psycopg://")):
+    raise RuntimeError("Configure a persistent PostgreSQL database for hosted NexCart.")
+if not DATABASE_URL:
+    DB_DIR.mkdir(exist_ok=True)
+    DATABASE_URL = f"sqlite:///{(DB_DIR / 'nexcart.db').as_posix()}"
+if DATABASE_URL.startswith(("postgresql://", "postgres://")):
+    DATABASE_URL = "postgresql+psycopg://" + DATABASE_URL.split("://", 1)[1]
 engine_options = {"pool_pre_ping": True}
+if ON_VERCEL:
+    # Use the managed provider's pooler rather than per-instance connection pools.
+    engine_options["poolclass"] = NullPool
+    engine_options["connect_args"] = {"connect_timeout": 8}
 if DATABASE_URL.startswith("sqlite"):
     engine_options["connect_args"] = {"check_same_thread": False}
     if ":memory:" in DATABASE_URL:
@@ -46,7 +57,9 @@ orders = Table("orders", metadata, Column("id", String(40), primary_key=True),
 
 SESSION_COOKIE = "nexcart_session"
 SESSION_TTL = 7 * 24 * 3600
-SECURE_COOKIE = os.getenv("NEXCART_SECURE_COOKIE", "0") == "1"
+SECURE_COOKIE = ON_VERCEL or os.getenv("NEXCART_SECURE_COOKIE", "0") == "1"
+INIT_LOCK = __import__("threading").Lock()
+INITIALIZED = False
 RATE_LIMIT: dict[str, list[float]] = {}
 RATE_LOCK = __import__("threading").Lock()
 CURRENCY = 280
@@ -63,11 +76,22 @@ def digest_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 def initialize():
-    metadata.create_all(engine)
-    with engine.begin() as conn:
-        if conn.scalar(select(func.count()).select_from(products)) == 0:
-            stock = json.loads((ROOT / "src" / "services" / "dummyjsonSnapshot.json").read_text(encoding="utf-8"))
-            conn.execute(insert(products), [{"id": p["id"], "stock": p["stock"], "data": p, "active": True} for p in stock])
+    # A transaction-scoped advisory lock prevents concurrent serverless cold
+    # starts from racing to create or seed the same managed database.
+    global INITIALIZED
+    with INIT_LOCK:
+        with engine.begin() as conn:
+            if engine.dialect.name == "postgresql":
+                conn.execute(text("SELECT pg_advisory_xact_lock(91302417)"))
+            metadata.create_all(conn)
+            if conn.scalar(select(func.count()).select_from(products)) == 0:
+                stock = json.loads((ROOT / "src" / "services" / "dummyjsonSnapshot.json").read_text(encoding="utf-8"))
+                conn.execute(insert(products), [{"id": p["id"], "stock": p["stock"], "data": p, "active": True} for p in stock])
+        INITIALIZED = True
+
+def ensure_initialized():
+    if not INITIALIZED:
+        initialize()
 
 @asynccontextmanager
 async def lifespan(app):
@@ -78,6 +102,12 @@ app = FastAPI(title="NexCart API", version="1.0.0", lifespan=lifespan)
 
 @app.middleware("http")
 async def same_origin(request: Request, call_next):
+    if ON_VERCEL:
+        try:
+            await run_in_threadpool(ensure_initialized)
+        except Exception:
+            from fastapi.responses import JSONResponse
+            return JSONResponse({"detail": "The hosted database is not available yet."}, status_code=503, headers={"Cache-Control":"no-store"})
     # The React dev server proxies /api. Restrict browser writes to its own origin.
     if request.method not in {"GET", "HEAD", "OPTIONS"}:
         origin = request.headers.get("origin")
@@ -86,7 +116,14 @@ async def same_origin(request: Request, call_next):
                    "http://localhost:5173", "http://127.0.0.1:5173",
                    "http://localhost:5174", "http://127.0.0.1:5174"}
         if SECURE_COOKIE:
-            allowed = {expected} if expected else {str(request.base_url).rstrip("/")}
+            allowed = {expected.rstrip("/")} if expected else set()
+            if ON_VERCEL:
+                allowed.add("https://nexcart-shop-pk.vercel.app")
+                # Deployment hostname is injected by Vercel, never taken from headers.
+                if os.getenv("VERCEL_URL"):
+                    allowed.add("https://" + os.environ["VERCEL_URL"])
+            elif not expected:
+                allowed.add(str(request.base_url).rstrip("/"))
         if origin and origin not in allowed:
             from fastapi.responses import JSONResponse
             return JSONResponse({"detail": "Cross-origin write blocked"}, status_code=403)
@@ -243,7 +280,7 @@ def logout(request: Request, response: Response):
     if token:
         with engine.begin() as conn:
             conn.execute(delete(sessions).where(sessions.c.token_hash == digest_token(token)))
-    response.delete_cookie(SESSION_COOKIE, path="/")
+    response.delete_cookie(SESSION_COOKIE, path="/", secure=SECURE_COOKIE, httponly=True, samesite="strict")
     return {"ok": True}
 
 @app.get("/api/auth/me")
